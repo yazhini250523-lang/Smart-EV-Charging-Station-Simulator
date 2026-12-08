@@ -1,0 +1,961 @@
+
+package evsimulator;
+
+import javafx.animation.*;
+import javafx.application.Application;
+import javafx.geometry.*;
+import javafx.scene.*;
+import javafx.scene.control.*;
+import javafx.scene.layout.*;
+import javafx.scene.paint.*;
+import javafx.scene.shape.*;
+import javafx.scene.transform.Rotate;
+import javafx.stage.Stage;
+import javafx.util.Duration;
+
+public class EVStation3D extends Application {
+
+    // BATTERY SETTINGS
+    private double battery = 35.0;
+    private double energy = 0.0;
+
+    private final double capacity = 60.0;
+    private final double power = 7.2;
+
+    private int seconds = 0;
+
+    private boolean connected = false;
+    private boolean charging = false;
+
+    private Timeline timer;
+
+    // DASHBOARD LABELS
+    private Label status = new Label("DISCONNECTED");
+
+    private Label batteryText = new Label("35.0%");
+    private Label energyText = new Label("0.000 kWh");
+    private Label powerText = new Label("0.0 kW");
+    private Label timeText = new Label("00:00");
+
+    private Label remainingText =
+            new Label("Estimated time remaining: --");
+
+    private ProgressBar batteryBar =
+            new ProgressBar(0.35);
+
+    // 3D COMPONENTS
+    private Box cable;
+    private Sphere connector;
+
+    // MATERIAL
+    private PhongMaterial mat(Color color) {
+
+        return new PhongMaterial(color);
+    }
+
+    @Override
+    public void start(Stage stage) {
+
+        // =================================
+        // 1. 3D ENVIRONMENT
+        // =================================
+
+        Group world = new Group();
+
+        Box ground = new Box(900, 10, 600);
+
+        ground.setTranslateY(120);
+
+        ground.setMaterial(
+                mat(Color.web("#303C48"))
+        );
+
+        // PARKING LINES
+
+        for (int i = -1; i <= 1; i++) {
+
+            Box line = new Box(8, 2, 350);
+
+            line.setTranslateX(i * 350);
+            line.setTranslateY(113);
+
+            line.setMaterial(mat(Color.WHITE));
+
+            world.getChildren().add(line);
+        }
+
+        // =================================
+        // 2. REALISTIC 3D CAR
+        // =================================
+
+        Group carModel = new Group();
+
+        Box carBody = new Box(280, 65, 120);
+
+        carBody.setTranslateY(35);
+
+        carBody.setMaterial(
+                mat(Color.web("#1565C0"))
+        );
+
+        Box hood = new Box(90, 28, 118);
+
+        hood.setTranslateX(-95);
+        hood.setTranslateY(5);
+
+        hood.setMaterial(
+                mat(Color.web("#1976D2"))
+        );
+
+        Box rear = new Box(65, 35, 118);
+
+        rear.setTranslateX(105);
+        rear.setTranslateY(12);
+
+        rear.setMaterial(
+                mat(Color.web("#1565C0"))
+        );
+
+        Box roof = new Box(145, 55, 100);
+
+        roof.setTranslateY(-22);
+
+        roof.setMaterial(
+                mat(Color.web("#263746"))
+        );
+
+        // WINDSHIELD
+
+        Box windshield = new Box(5, 48, 95);
+
+        windshield.setTranslateX(-65);
+        windshield.setTranslateY(-22);
+
+        windshield.setRotationAxis(Rotate.Z_AXIS);
+        windshield.setRotate(-15);
+
+        windshield.setMaterial(
+                mat(Color.LIGHTSKYBLUE)
+        );
+
+        Box rearGlass = new Box(5, 45, 95);
+
+        rearGlass.setTranslateX(75);
+        rearGlass.setTranslateY(-22);
+
+        rearGlass.setRotationAxis(Rotate.Z_AXIS);
+        rearGlass.setRotate(15);
+
+        rearGlass.setMaterial(
+                mat(Color.LIGHTSKYBLUE)
+        );
+
+        // SIDE WINDOWS
+
+        Box leftWindow = new Box(105, 35, 3);
+
+        leftWindow.setTranslateY(-22);
+        leftWindow.setTranslateZ(-51);
+
+        leftWindow.setMaterial(
+                mat(Color.SKYBLUE)
+        );
+
+        Box rightWindow = new Box(105, 35, 3);
+
+        rightWindow.setTranslateY(-22);
+        rightWindow.setTranslateZ(51);
+
+        rightWindow.setMaterial(
+                mat(Color.SKYBLUE)
+        );
+
+        // HEADLIGHTS
+
+        Box leftHeadlight = new Box(8, 16, 28);
+
+        leftHeadlight.setTranslateX(-143);
+        leftHeadlight.setTranslateY(22);
+        leftHeadlight.setTranslateZ(-40);
+
+        leftHeadlight.setMaterial(
+                mat(Color.YELLOW)
+        );
+
+        Box rightHeadlight = new Box(8, 16, 28);
+
+        rightHeadlight.setTranslateX(-143);
+        rightHeadlight.setTranslateY(22);
+        rightHeadlight.setTranslateZ(40);
+
+        rightHeadlight.setMaterial(
+                mat(Color.YELLOW)
+        );
+
+        // REAR LIGHTS
+
+        Box leftTailLight = new Box(8, 20, 25);
+
+        leftTailLight.setTranslateX(143);
+        leftTailLight.setTranslateY(25);
+        leftTailLight.setTranslateZ(-40);
+
+        leftTailLight.setMaterial(
+                mat(Color.RED)
+        );
+
+        Box rightTailLight = new Box(8, 20, 25);
+
+        rightTailLight.setTranslateX(143);
+        rightTailLight.setTranslateY(25);
+        rightTailLight.setTranslateZ(40);
+
+        rightTailLight.setMaterial(
+                mat(Color.RED)
+        );
+
+        // WHEELS AND RIMS
+
+        Group wheels = new Group();
+
+        for (int x : new int[]{-90, 90}) {
+
+            for (int z : new int[]{-65, 65}) {
+
+                Cylinder tire = new Cylinder(30, 18);
+
+                tire.setRotationAxis(Rotate.X_AXIS);
+                tire.setRotate(90);
+
+                tire.setTranslateX(x);
+                tire.setTranslateY(70);
+                tire.setTranslateZ(z);
+
+                tire.setMaterial(
+                        mat(Color.BLACK)
+                );
+
+                Cylinder rim = new Cylinder(16, 20);
+
+                rim.setRotationAxis(Rotate.X_AXIS);
+                rim.setRotate(90);
+
+                rim.setTranslateX(x);
+                rim.setTranslateY(70);
+                rim.setTranslateZ(z);
+
+                rim.setMaterial(
+                        mat(Color.SILVER)
+                );
+
+                wheels.getChildren().addAll(tire, rim);
+            }
+        }
+
+        carModel.getChildren().addAll(
+                carBody, hood, rear, roof,
+                windshield, rearGlass,
+                leftWindow, rightWindow,
+                leftHeadlight, rightHeadlight,
+                leftTailLight, rightTailLight,
+                wheels
+        );
+
+        // =================================
+        // 3. CHARGING STATION
+        // =================================
+
+        Box charger = new Box(75, 170, 55);
+
+        charger.setTranslateX(230);
+        charger.setTranslateY(30);
+
+        charger.setMaterial(
+                mat(Color.web("#263746"))
+        );
+
+        Box screen = new Box(42, 35, 4);
+
+        screen.setTranslateX(230);
+        screen.setTranslateY(-5);
+        screen.setTranslateZ(-29);
+
+        screen.setMaterial(
+                mat(Color.web("#00E5A8"))
+        );
+
+        Sphere indicator = new Sphere(8);
+
+        indicator.setTranslateX(230);
+        indicator.setTranslateY(45);
+        indicator.setTranslateZ(-30);
+
+        indicator.setMaterial(
+                mat(Color.LIMEGREEN)
+        );
+
+        cable = new Box(120, 7, 7);
+
+        cable.setTranslateX(165);
+        cable.setTranslateY(10);
+
+        cable.setMaterial(
+                mat(Color.BLACK)
+        );
+
+        connector = new Sphere(12);
+
+        connector.setTranslateX(100);
+        connector.setTranslateY(10);
+
+        connector.setMaterial(
+                mat(Color.RED)
+        );
+
+        world.getChildren().addAll(
+                ground,
+                carModel,
+                charger,
+                screen,
+                indicator,
+                cable,
+                connector,
+                new AmbientLight(Color.WHITE)
+        );
+
+        // =================================
+        // 4. CAMERA
+        // =================================
+
+        PerspectiveCamera camera =
+                new PerspectiveCamera(true);
+
+        camera.setTranslateZ(-1000);
+        camera.setTranslateY(-100);
+
+        camera.setNearClip(0.1);
+        camera.setFarClip(3000);
+
+        SubScene threeD = new SubScene(
+                world,
+                1050,
+                400,
+                true,
+                SceneAntialiasing.BALANCED
+        );
+
+        threeD.setFill(
+                Color.rgb(15, 20, 30)
+        );
+
+        threeD.setCamera(camera);
+
+        // =================================
+        // 5. DASHBOARD
+        // =================================
+
+        BorderPane root = new BorderPane();
+
+        root.setStyle(
+                "-fx-background-color:#101722;"
+        );
+
+        Label heading = new Label(
+                "EV CHARGING SIMULATOR"
+        );
+
+        heading.setStyle(
+                "-fx-font-size:25px;" +
+                "-fx-font-weight:bold;" +
+                "-fx-text-fill:#00E5A8;"
+        );
+
+        status.setStyle(
+                "-fx-text-fill:#FF5252;" +
+                "-fx-font-size:16px;" +
+                "-fx-font-weight:bold;"
+        );
+
+        HBox header = new HBox(
+                30, heading, status
+        );
+
+        header.setAlignment(Pos.CENTER);
+
+        header.setPadding(
+                new Insets(15)
+        );
+
+        root.setTop(header);
+
+        // =================================
+        // 6. INFORMATION CARDS
+        // =================================
+
+        batteryText.setStyle(
+                "-fx-text-fill:#00E5A8;" +
+                "-fx-font-size:22px;"
+        );
+
+        energyText.setStyle(
+                "-fx-text-fill:#00E5A8;" +
+                "-fx-font-size:22px;"
+        );
+
+        powerText.setStyle(
+                "-fx-text-fill:#00E5A8;" +
+                "-fx-font-size:22px;"
+        );
+
+        timeText.setStyle(
+                "-fx-text-fill:#00E5A8;" +
+                "-fx-font-size:22px;"
+        );
+
+        remainingText.setStyle(
+                "-fx-text-fill:#B0BEC5;" +
+                "-fx-font-size:13px;"
+        );
+
+        batteryBar.setPrefWidth(160);
+        batteryBar.setProgress(0.35);
+
+        VBox b1 = createCard(
+                "BATTERY LEVEL",
+                batteryText,
+                batteryBar
+        );
+
+        VBox b2 = createCard(
+                "ENERGY CONSUMED",
+                energyText,
+                null
+        );
+
+        VBox b3 = createCard(
+                "CHARGING POWER",
+                powerText,
+                null
+        );
+
+        VBox b4 = createCard(
+                "CHARGING TIME",
+                timeText,
+                null
+        );
+
+        HBox info = new HBox(
+                20, b1, b2, b3, b4
+        );
+
+        info.setAlignment(Pos.CENTER);
+
+        info.setPadding(
+                new Insets(12)
+        );
+
+        // =================================
+        // 7. CONTROL BUTTONS
+        // =================================
+
+        Button connect = makeButton(
+                "CONNECT CABLE", "#1976D2"
+        );
+
+        Button start = makeButton(
+                "START CHARGING", "#00A878"
+        );
+
+        Button stop = makeButton(
+                "STOP CHARGING", "#E53935"
+        );
+
+        Button disconnect = makeButton(
+                "DISCONNECT", "#795548"
+        );
+
+        Button reset = makeButton(
+                "RESET", "#455A64"
+        );
+
+        HBox controls = new HBox(
+                10,
+                connect,
+                start,
+                stop,
+                disconnect,
+                reset
+        );
+
+        controls.setAlignment(Pos.CENTER);
+
+        controls.setPadding(
+                new Insets(15)
+        );
+
+        controls.setMinHeight(75);
+
+        controls.setMaxWidth(Double.MAX_VALUE);
+
+        // =================================
+        // 8. INSTRUCTIONS
+        // =================================
+
+        Label instructionTitle = new Label(
+                "HOW TO USE THE EV CHARGING STATION"
+        );
+
+        instructionTitle.setStyle(
+                "-fx-text-fill:#00E5A8;" +
+                "-fx-font-size:17px;" +
+                "-fx-font-weight:bold;"
+        );
+
+        Label instructions = new Label(
+                "1. CONNECT CABLE  - Connect the cable to the EV.\n" +
+                "2. START CHARGING - Press START to begin charging.\n" +
+                "3. MONITOR        - Check battery, energy, power and time.\n" +
+                "4. STOP CHARGING  - Press STOP to pause charging.\n" +
+                "5. DISCONNECT     - Disconnect the cable safely."
+        );
+
+        instructions.setStyle(
+                "-fx-text-fill:white;" +
+                "-fx-font-size:13px;" +
+                "-fx-line-spacing:5px;"
+        );
+
+        instructions.setWrapText(true);
+
+        VBox instructionPanel = new VBox(
+                10,
+                instructionTitle,
+                instructions,
+                remainingText
+        );
+
+        instructionPanel.setPadding(
+                new Insets(15)
+        );
+
+        instructionPanel.setStyle(
+                "-fx-background-color:#192536;" +
+                "-fx-background-radius:10;"
+        );
+
+        // =================================
+        // 9. MAIN CONTENT LAYOUT
+        // =================================
+
+        VBox mainContent = new VBox(
+                10,
+                new StackPane(threeD),
+                instructionPanel
+        );
+
+        mainContent.setPadding(
+                new Insets(10)
+        );
+
+        root.setCenter(mainContent);
+
+        // BUTTONS ARE IN THE BOTTOM AREA
+
+        VBox bottom = new VBox(
+                10,
+                info,
+                controls
+        );
+
+        bottom.setAlignment(Pos.CENTER);
+
+        bottom.setPadding(
+                new Insets(12)
+        );
+
+        bottom.setMinHeight(165);
+
+        bottom.setStyle(
+                "-fx-background-color:#192536;"
+        );
+
+        root.setBottom(bottom);
+
+        // =================================
+        // 10. CHARGING TIMER
+        // =================================
+
+        timer = new Timeline(
+                new KeyFrame(
+                        Duration.seconds(1),
+                        e -> {
+
+                            if (!charging || !connected) {
+                                timer.stop();
+                                return;
+                            }
+
+                            if (battery >= 100) {
+
+                                battery = 100;
+
+                                charging = false;
+
+                                timer.stop();
+
+                                status.setText("BATTERY FULL");
+
+                                update();
+
+                                return;
+                            }
+
+                            // Energy consumption
+
+                            energy += power / 3600.0;
+
+                            // Battery calculation
+
+                            battery = Math.min(
+                                    100,
+                                    35 + (energy / capacity * 100)
+                            );
+
+                            seconds++;
+
+                            update();
+
+                            if (battery >= 100) {
+
+                                battery = 100;
+                                charging = false;
+
+                                timer.stop();
+
+                                status.setText("BATTERY FULL");
+
+                                update();
+                            }
+                        }
+                )
+        );
+
+        timer.setCycleCount(
+                Animation.INDEFINITE
+        );
+
+        // =================================
+        // 11. CONNECT BUTTON ACTION
+        // =================================
+
+        connect.setOnAction(e -> {
+
+            if (charging) {
+                return;
+            }
+
+            connected = true;
+
+            connector.setMaterial(
+                    mat(Color.LIMEGREEN)
+            );
+
+            cable.setMaterial(
+                    mat(Color.LIMEGREEN)
+            );
+
+            status.setText(
+                    "CABLE CONNECTED"
+            );
+
+            status.setStyle(
+                    "-fx-text-fill:#00E5A8;"
+            );
+        });
+
+        // =================================
+        // 12. START BUTTON ACTION
+        // =================================
+
+        start.setOnAction(e -> {
+
+            if (!connected) {
+
+                status.setText(
+                        "CONNECT CABLE FIRST!"
+                );
+
+                status.setStyle(
+                        "-fx-text-fill:orange;"
+                );
+
+                return;
+            }
+
+            if (battery >= 100) {
+
+                status.setText(
+                        "BATTERY FULL"
+                );
+
+                return;
+            }
+
+            if (!charging) {
+
+                charging = true;
+
+                timer.play();
+
+                powerText.setText("7.2 kW");
+
+                status.setText("CHARGING");
+
+                status.setStyle(
+                        "-fx-text-fill:#00E5A8;"
+                );
+
+                connector.setMaterial(
+                        mat(Color.LIMEGREEN)
+                );
+            }
+        });
+
+        // =================================
+        // 13. STOP BUTTON ACTION
+        // =================================
+
+        stop.setOnAction(e -> {
+
+            timer.stop();
+
+            charging = false;
+
+            powerText.setText("0.0 kW");
+
+            status.setText("CHARGING PAUSED");
+
+            status.setStyle(
+                    "-fx-text-fill:orange;"
+            );
+
+            connector.setMaterial(
+                    mat(Color.ORANGE)
+            );
+        });
+
+        // =================================
+        // 14. DISCONNECT BUTTON ACTION
+        // =================================
+
+        disconnect.setOnAction(e -> {
+
+            timer.stop();
+
+            charging = false;
+            connected = false;
+
+            powerText.setText("0.0 kW");
+
+            connector.setMaterial(
+                    mat(Color.RED)
+            );
+
+            cable.setMaterial(
+                    mat(Color.BLACK)
+            );
+
+            status.setText("DISCONNECTED");
+
+            status.setStyle(
+                    "-fx-text-fill:#FF5252;"
+            );
+        });
+
+        // =================================
+        // 15. RESET BUTTON ACTION
+        // =================================
+
+        reset.setOnAction(e -> {
+
+            timer.stop();
+
+            battery = 35.0;
+            energy = 0.0;
+            seconds = 0;
+
+            connected = false;
+            charging = false;
+
+            powerText.setText("0.0 kW");
+
+            connector.setMaterial(
+                    mat(Color.RED)
+            );
+
+            cable.setMaterial(
+                    mat(Color.BLACK)
+            );
+
+            status.setText("DISCONNECTED");
+
+            status.setStyle(
+                    "-fx-text-fill:#FF5252;"
+            );
+
+            update();
+        });
+
+        // =================================
+        // 16. FINAL SCENE
+        // =================================
+
+        Scene scene = new Scene(
+                root,
+                1150,
+                900,
+                true
+        );
+
+        stage.setTitle(
+                "EV Charging Station Simulator - 3D"
+        );
+
+        stage.setScene(scene);
+
+        stage.setMinWidth(1050);
+        stage.setMinHeight(850);
+
+        stage.show();
+    }
+
+    // =================================
+    // CREATE INFORMATION CARD
+    // =================================
+
+    private VBox createCard(
+            String title,
+            Label value,
+            ProgressBar bar
+    ) {
+
+        Label heading = new Label(title);
+
+        heading.setStyle(
+                "-fx-text-fill:white;" +
+                "-fx-font-size:12px;"
+        );
+
+        VBox box = new VBox(
+                8,
+                heading,
+                value
+        );
+
+        if (bar != null) {
+            box.getChildren().add(bar);
+        }
+
+        box.setAlignment(Pos.CENTER);
+
+        box.setMinWidth(170);
+
+        return box;
+    }
+
+    // =================================
+    // BUTTON DESIGN
+    // =================================
+
+    private Button makeButton(
+            String text,
+            String color
+    ) {
+
+        Button button = new Button(text);
+
+        button.setStyle(
+                "-fx-background-color:" + color + ";" +
+                "-fx-text-fill:white;" +
+                "-fx-font-size:12px;" +
+                "-fx-font-weight:bold;" +
+                "-fx-padding:14 16;" +
+                "-fx-background-radius:8;"
+        );
+
+        button.setMinWidth(145);
+        button.setMinHeight(48);
+
+        button.setMaxWidth(Double.MAX_VALUE);
+
+        button.setFocusTraversable(true);
+
+        return button;
+    }
+
+    // =================================
+    // UPDATE DASHBOARD
+    // =================================
+
+    private void update() {
+
+        batteryText.setText(
+                String.format("%.1f%%", battery)
+        );
+
+        energyText.setText(
+                String.format("%.3f kWh", energy)
+        );
+
+        powerText.setText(
+                charging ? "7.2 kW" : "0.0 kW"
+        );
+
+        batteryBar.setProgress(
+                battery / 100.0
+        );
+
+        // Elapsed time
+
+        timeText.setText(
+                String.format(
+                        "%02d:%02d",
+                        seconds / 60,
+                        seconds % 60
+                )
+        );
+
+        // Remaining time
+
+        if (battery < 100) {
+
+            double remainingEnergy =
+                    (100 - battery) / 100.0 * capacity;
+
+            double remainingMinutes =
+                    remainingEnergy / power * 60;
+
+            remainingText.setText(
+                    String.format(
+                            "Estimated time remaining: %.0f minutes",
+                            remainingMinutes
+                    )
+            );
+
+        } else {
+
+            remainingText.setText(
+                    "Charging completed"
+            );
+        }
+    }
+
+    // =================================
+    // MAIN METHOD
+    // =================================
+
+    public static void main(String[] args) {
+
+        launch(args);
+    }
+} 
